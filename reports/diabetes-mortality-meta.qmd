@@ -1,7 +1,10 @@
 ---
 title: "Pooled All-Cause Mortality in Type 2 Diabetes"
 subtitle: "A reproducible meta-analysis of eleven cohort studies"
-author: "Portfolio project"
+author:
+  - name: Gael Leroy
+    email: djoudagael@gmail.com
+date: last-modified
 format:
   html:
     toc: true
