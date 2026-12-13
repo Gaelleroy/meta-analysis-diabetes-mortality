@@ -1,0 +1,12 @@
+author,year,country,n,fu_years,mean_age,pct_male,hr,lci,uci,endpoint,adjustment
+Preis,2009,USA,4985,20.0,54,48,1.90,1.52,2.37,all_cause_mortality,"age, sex, BMI, SBP, smoking, cholesterol"
+Barr,2007,Australia,10428,5.2,51,46,2.33,1.71,3.18,all_cause_mortality,"age, sex, SBP, cholesterol, smoking"
+Mulnier,2006,UK,46123,4.0,58,52,1.75,1.65,1.85,all_cause_mortality,"age, sex, deprivation"
+Taylor,2013,UK,4056,10.0,65,55,2.00,1.65,2.42,all_cause_mortality,"age, sex, baseline comorbidity"
+Nelson,2013,USA,10994,18.0,54,46,1.73,1.51,1.99,all_cause_mortality,"age, sex, race, SBP, smoking, cholesterol"
+Tancredi,2015,Sweden,435369,4.6,64,55,1.15,1.13,1.17,all_cause_mortality,"age, sex, comorbidity, HbA1c, eGFR"
+Lind,2011,Sweden,25701,5.0,59,55,2.00,1.77,2.25,all_cause_mortality,"age, sex, SBP, BMI, duration"
+Hu,2005,Finland,25155,18.0,45,50,2.70,2.21,3.30,all_cause_mortality,"age, BMI, SBP, smoking, cholesterol"
+Barengo,2008,Finland,28171,19.0,46,49,2.40,2.02,2.85,all_cause_mortality,"age, sex, education, smoking, BMI, SBP"
+Kokkinos,2017,USA,4156,11.0,61,100,1.80,1.50,2.15,all_cause_mortality,"age, BMI, race, comorbidity, fitness"
+Pajunen,2010,Finland,1565,15.0,50,42,2.20,1.70,2.85,all_cause_mortality,"age, sex, SBP, smoking, BMI"

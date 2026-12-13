@@ -1,0 +1,236 @@
+---
+title: "Pooled All-Cause Mortality in Type 2 Diabetes"
+subtitle: "A reproducible meta-analysis of eleven cohort studies"
+author: "Portfolio project"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: show
+    theme: cosmo
+execute:
+  warning: false
+  message: false
+---
+
+## Why this analysis
+
+A life underwriter rating an applicant with type 2 diabetes needs a
+defensible answer to: **how much higher is this applicant's mortality
+than a non-diabetic peer, and how confident are we in that number for
+an applicant who is, by definition, not one of the studied cohorts?**
+This project pools adjusted hazard ratios from eleven published
+cohort studies and reports both the pooled effect and the
+**prediction interval** that bounds plausible outcomes in a new
+population.
+
+The dataset is an illustrative compilation from published abstracts.
+See `data/references.md` for citations. The project's value is
+methodological; a production review would re-extract values from the
+full-text papers.
+
+```{r setup}
+source("../R/01_load_studies.R")
+source("../R/02_pool_mortality.R")
+source("../R/03_heterogeneity.R")
+source("../R/04_meta_regression.R")
+source("../R/05_bias_diagnostics.R")
+
+library(ggplot2)
+library(dplyr)
+library(knitr)
+
+studies <- load_studies("../data/studies.csv")
+```
+
+## The data
+
+```{r study-table}
+studies |>
+  select(study_label, country, n, fu_years, mean_age, pct_male,
+         hr, lci, uci) |>
+  knitr::kable(
+    col.names = c("Study", "Country", "N", "FU (yrs)", "Mean age",
+                  "% male", "HR", "95% LCI", "95% UCI"),
+    digits = 2
+  )
+```
+
+### How the effect size is transformed
+
+Published HRs are pooled on the log scale because `log(HR)` is
+approximately normal while HR itself is skewed. The standard error is
+recovered from the 95% CI under the usual normal-approximation
+assumption:
+
+$$
+\mathrm{SE}[\log(\mathrm{HR})] = \frac{\log(\mathrm{UCI}) - \log(\mathrm{LCI})}{2 \times 1.96}
+$$
+
+```{r effect-size-table}
+studies |>
+  select(study_label, hr, lci, uci, yi, sei) |>
+  knitr::kable(
+    col.names = c("Study", "HR", "LCI", "UCI", "log HR", "SE[log HR]"),
+    digits = 3
+  )
+```
+
+## Random-effects pooling
+
+The random-effects model assumes each study estimates its own *true*
+effect, and the true effects are drawn from a common distribution
+with mean `mu` and between-study variance `tau^2`. The REML estimator
+is the current standard for tau^2.
+
+The Knapp-Hartung adjustment improves coverage of the confidence
+interval on the pooled effect when the number of studies is modest.
+
+```{r pool}
+fit <- pool_random(studies)
+summary(fit)
+```
+
+```{r pooled-hr}
+hr_summary <- pooled_hr(fit)
+cat(sprintf(
+  "Pooled HR: %.2f (95%% CI %.2f to %.2f), p = %.4g\n",
+  hr_summary$hr, hr_summary$lci, hr_summary$uci, hr_summary$pval
+))
+```
+
+### Forest plot
+
+```{r forest}
+#| fig-width: 8
+#| fig-height: 6
+metafor::forest(
+  fit,
+  slab = studies$study_label,
+  xlab = "Hazard ratio (log scale)",
+  atransf = exp,
+  at = log(c(0.5, 1, 2, 4)),
+  header = c("Study", "HR [95% CI]"),
+  mlab = "Random-effects (REML, Knapp-Hartung)"
+)
+```
+
+## Heterogeneity and prediction interval
+
+```{r hetero}
+h <- heterogeneity_stats(fit)
+tibble::tibble(
+  statistic = c("tau^2", "I^2 (%)", "H^2", "Q", "Q df", "Q p-value"),
+  value = c(round(h$tau2, 4), round(h$I2, 1), round(h$H2, 2),
+            round(h$Q, 1), h$Q_df,
+            formatC(h$Q_p, format = "e", digits = 2))
+) |>
+  knitr::kable()
+```
+
+The **prediction interval** translates the heterogeneity into the
+range we would expect a new, previously-unseen study to show.
+
+```{r predint}
+pi <- prediction_interval(fit)
+cat(sprintf(
+  "95%% prediction interval for a new study: HR %.2f to %.2f\n",
+  pi$lower_hr, pi$upper_hr
+))
+```
+
+**Underwriting note.** The prediction interval is substantially wider
+than the confidence interval on the pooled estimate. An underwriter
+pricing a new life has, in effect, no idea which point within this
+prediction interval the applicant's "true" effect sits. The pricing
+load should reflect the prediction interval, not just the pooled HR.
+
+## Publication bias diagnostics
+
+### Funnel plot
+
+```{r funnel}
+#| fig-width: 7
+#| fig-height: 5
+metafor::funnel(fit, xlab = "log HR")
+```
+
+### Egger regression test
+
+```{r egger}
+egger_test(fit)
+```
+
+### Trim-and-fill sensitivity
+
+```{r tnf}
+tnf <- trim_and_fill(fit)
+tnf
+cat(sprintf(
+  "Trim-and-fill adjusted HR: %.2f (95%% CI %.2f to %.2f)\n",
+  exp(tnf$b)[1, 1], exp(tnf$ci.lb), exp(tnf$ci.ub)
+))
+```
+
+## Meta-regression
+
+```{r mr-all}
+mrs <- meta_regression_all(studies)
+```
+
+### By mean age
+
+```{r mr-age}
+summary(mrs$mean_age)
+```
+
+### By follow-up duration
+
+```{r mr-fu}
+summary(mrs$fu_years)
+```
+
+### By region
+
+```{r mr-region}
+summary(mrs$region)
+```
+
+### Bubble plot: pooled effect by mean age
+
+```{r bubble-age}
+preds <- seq(min(studies$mean_age), max(studies$mean_age), length.out = 100)
+pred_vals <- metafor::predict.rma(mrs$mean_age, newmods = preds)
+ggplot() +
+  geom_point(data = studies,
+             aes(mean_age, yi, size = 1 / sei)) +
+  geom_line(aes(preds, pred_vals$pred)) +
+  geom_ribbon(aes(preds, ymin = pred_vals$ci.lb, ymax = pred_vals$ci.ub),
+              alpha = 0.15) +
+  scale_size_continuous(name = "Precision (1 / SE)") +
+  labs(x = "Study mean age at baseline (years)",
+       y = "log HR for all-cause mortality") +
+  theme_minimal()
+```
+
+## Underwriter-facing summary
+
+- **Pooled hazard ratio for all-cause mortality in T2D vs non-T2D:**
+  roughly `{r} round(hr_summary$hr, 2)` (95% CI
+  `{r} round(hr_summary$lci, 2)` to `{r} round(hr_summary$uci, 2)`).
+- **Prediction interval:** `{r} round(pi$lower_hr, 2)` to
+  `{r} round(pi$upper_hr, 2)`. A new population could plausibly show
+  an effect anywhere in this range.
+- **Heterogeneity:** I^2 = `{r} round(h$I2, 0)`%, driven in part by
+  study-level mean age and region (see meta-regression above).
+- **Operational takeaway:** at a pooled HR near 1.8 and a prediction
+  interval reaching well above 2, an underwriting manual entry for
+  diabetes should price the upper end of the prediction interval for
+  high-risk subgroups (older age at diagnosis, long duration, poor
+  control) rather than the pooled central estimate.
+
+## Reproducibility
+
+```{r session}
+sessionInfo()
+```
