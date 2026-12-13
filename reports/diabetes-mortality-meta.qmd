@@ -66,6 +66,18 @@ studies |>
   )
 ```
 
+**Reading this table.** The pool covers **`{r} nrow(studies)` cohort
+studies** from `{r} length(unique(studies$country))` countries, a
+combined sample of **`{r} format(sum(studies$n), big.mark = ",")`
+participants**. Follow-up ranges from `{r} min(studies$fu_years)` to
+`{r} max(studies$fu_years)` years and mean baseline age from
+`{r} min(studies$mean_age)` to `{r} max(studies$mean_age)`. Raw HRs
+span `{r} round(min(studies$hr), 2)` to
+`{r} round(max(studies$hr), 2)`. All point estimates are above 1, so
+every included study agrees on the direction of the effect; what they
+disagree on is the magnitude. That disagreement is precisely what the
+random-effects model and the heterogeneity statistics will quantify.
+
 ### How the effect size is transformed
 
 Published HRs are pooled on the log scale because `log(HR)` is
@@ -109,6 +121,18 @@ cat(sprintf(
 ))
 ```
 
+**Reading the pooled estimate.** The random-effects pooled hazard
+ratio is **`{r} round(hr_summary$hr, 2)`** (95% CI
+`{r} round(hr_summary$lci, 2)` to `{r} round(hr_summary$uci, 2)`), p
+`{r} ifelse(hr_summary$pval < 1e-4, "< 0.0001", paste("=", signif(hr_summary$pval, 3)))`.
+On absolute terms this means a middle-aged adult with type 2 diabetes
+has roughly `{r} round(hr_summary$hr, 2)` times the mortality rate of
+an otherwise comparable non-diabetic adult, averaged across the eleven
+cohorts. Keep in mind that the CI around this point estimate is the
+*uncertainty on the average*; it is not the range a new population
+would plausibly show. That wider range is the prediction interval
+reported below.
+
 ### Forest plot
 
 ```{r forest}
@@ -125,6 +149,16 @@ metafor::forest(
 )
 ```
 
+**Reading this forest plot.** Each row is one study; the square is its
+HR point estimate (area proportional to its weight in the pool), the
+horizontal line its 95% CI, and the diamond at the bottom the pooled
+HR with its CI. Studies with narrow CIs (large N or long follow-up)
+pull the pooled estimate more strongly; studies with wide CIs
+contribute less. Visually, every CI crosses to the right of HR = 1,
+confirming that the sign of the effect is unambiguous across the
+literature. The spread of point estimates across studies is what the
+heterogeneity statistics quantify next.
+
 ## Heterogeneity and prediction interval
 
 ```{r hetero}
@@ -138,6 +172,19 @@ tibble::tibble(
   knitr::kable()
 ```
 
+**Reading these statistics.** I^2 is
+**`{r} round(h$I2, 0)`%**, meaning `{r} round(h$I2, 0)`% of the total
+variability across studies reflects real between-study differences
+rather than sampling noise. Under Cochrane's rough bands
+(25% low, 50% moderate, 75% high) this sits in the
+**`{r} ifelse(h$I2 < 25, "low", ifelse(h$I2 < 50, "moderate", ifelse(h$I2 < 75, "substantial", "considerable")))`**
+range. Between-study variance tau^2 is
+**`{r} round(h$tau2, 4)`** on the log-HR scale; its square root
+(`{r} round(sqrt(h$tau2), 3)`) is the standard deviation of true
+effects across studies. Cochran's Q
+(`{r} round(h$Q, 1)` on `{r} h$Q_df` df) tests whether that variance
+is non-zero; p = `{r} formatC(h$Q_p, format = "e", digits = 2)`.
+
 The **prediction interval** translates the heterogeneity into the
 range we would expect a new, previously-unseen study to show.
 
@@ -149,11 +196,18 @@ cat(sprintf(
 ))
 ```
 
-**Underwriting note.** The prediction interval is substantially wider
-than the confidence interval on the pooled estimate. An underwriter
-pricing a new life has, in effect, no idea which point within this
-prediction interval the applicant's "true" effect sits. The pricing
-load should reflect the prediction interval, not just the pooled HR.
+**Reading this interval.** The 95% prediction interval runs from
+**HR `{r} round(pi$lower_hr, 2)` to HR `{r} round(pi$upper_hr, 2)`**.
+Compare that to the confidence interval on the pooled estimate
+(`{r} round(hr_summary$lci, 2)` to `{r} round(hr_summary$uci, 2)`):
+the prediction interval is roughly
+`{r} round((log(pi$upper_hr) - log(pi$lower_hr)) / (log(hr_summary$uci) - log(hr_summary$lci)), 1)`
+times wider on the log scale. In underwriting terms: when the next
+diabetic applicant walks through the door, their "true" mortality
+multiplier could reasonably be as low as
+`{r} round(pi$lower_hr, 2)` or as high as
+`{r} round(pi$upper_hr, 2)`. The pricing load should reflect this
+range rather than the central pooled estimate alone.
 
 ## Publication bias diagnostics
 
@@ -165,11 +219,30 @@ load should reflect the prediction interval, not just the pooled HR.
 metafor::funnel(fit, xlab = "log HR")
 ```
 
+**Reading this plot.** Each dot is one study (x = effect size, y =
+inverse of SE). Under no small-study bias the dots should fill a
+symmetric funnel around the pooled estimate line. Visible asymmetry
+(a hollow lower-left or lower-right) would suggest small studies with
+null or opposite results are missing from the literature, often
+because they were never published. Egger's test below formalises this
+visual impression.
+
 ### Egger regression test
 
 ```{r egger}
-egger_test(fit)
+egger <- egger_test(fit)
+egger
 ```
+
+**Reading this test.** Egger's regression intercept is
+**`{r} round(egger$est, 3)`** with p
+`{r} ifelse(egger$pval < 1e-4, "< 0.0001", paste("=", signif(egger$pval, 3)))`.
+Under the null of no small-study bias the intercept should be zero.
+At p = `{r} signif(egger$pval, 3)` the evidence is
+**`{r} ifelse(egger$pval < 0.05, "strong enough to flag asymmetry", "insufficient to reject symmetry")`**.
+Note that Egger is underpowered when the number of studies is small
+(we have `{r} nrow(studies)`), so absence of a significant result is
+not strong evidence of no bias.
 
 ### Trim-and-fill sensitivity
 
@@ -181,6 +254,16 @@ cat(sprintf(
   exp(tnf$b)[1, 1], exp(tnf$ci.lb), exp(tnf$ci.ub)
 ))
 ```
+
+**Reading this sensitivity.** Trim-and-fill imputes
+**`{r} tnf$k0`** hypothetical missing studies to force funnel symmetry
+and re-pools. The adjusted HR is
+**`{r} round(exp(tnf$b)[1, 1], 2)`** versus the unadjusted
+**`{r} round(hr_summary$hr, 2)`**. Treat this as a sensitivity check,
+not a correction: when the two estimates agree closely, the pooled
+estimate is unlikely to be badly distorted by publication bias; when
+they differ substantially, the gap is a signal to look harder at the
+literature.
 
 ## Meta-regression
 
@@ -194,17 +277,71 @@ mrs <- meta_regression_all(studies)
 summary(mrs$mean_age)
 ```
 
+```{r mr-age-numbers, echo = FALSE}
+age_coef <- mrs$mean_age$beta["mean_age", ]
+age_p    <- mrs$mean_age$pval[length(mrs$mean_age$pval)]  # last = moderator
+age_r2   <- mrs$mean_age$R2
+```
+
+**Reading this regression.** The slope on mean age is
+**`{r} round(age_coef, 4)`** per year on the log-HR scale
+(p `{r} ifelse(age_p < 1e-4, "< 0.0001", paste("=", signif(age_p, 3)))`),
+and the moderator explains about **`{r} round(age_r2, 1)`%** of the
+between-study heterogeneity. A **negative** slope means the HR
+*decreases* with study mean age: older diabetic cohorts show less
+relative excess mortality because older non-diabetic comparators also
+die at higher rates, compressing the ratio. This age-attenuation
+effect is a known feature of diabetes mortality literature and an
+important underwriting point: a 70-year-old diabetic applicant carries
+a smaller *relative* mortality penalty than a 40-year-old applicant,
+even though their *absolute* mortality is of course higher.
+
 ### By follow-up duration
 
 ```{r mr-fu}
 summary(mrs$fu_years)
 ```
 
+```{r mr-fu-numbers, echo = FALSE}
+fu_coef <- mrs$fu_years$beta["fu_years", ]
+fu_p    <- mrs$fu_years$pval[length(mrs$fu_years$pval)]
+fu_r2   <- mrs$fu_years$R2
+```
+
+**Reading this regression.** The slope on follow-up duration is
+**`{r} round(fu_coef, 4)`** per year
+(p `{r} ifelse(fu_p < 1e-4, "< 0.0001", paste("=", signif(fu_p, 3)))`),
+explaining **`{r} round(fu_r2, 1)`%** of heterogeneity. Longer
+follow-up studies should, in principle, give slightly lower average
+HRs because the ratio tends to attenuate over time as the comparator
+cohort also ages into higher mortality. Interpreting this coefficient
+in isolation is hazardous because longer-follow-up studies also tend
+to be older and from different regions (so age, calendar period, and
+region are all confounded).
+
 ### By region
 
 ```{r mr-region}
 summary(mrs$region)
 ```
+
+```{r mr-region-numbers, echo = FALSE}
+reg_omnibus_p <- mrs$region$QMp
+reg_r2 <- mrs$region$R2
+```
+
+**Reading this regression.** The omnibus test for region
+(all non-reference region coefficients jointly zero) gives p
+`{r} ifelse(reg_omnibus_p < 1e-4, "< 0.0001", paste("=", signif(reg_omnibus_p, 3)))`,
+with the region covariate absorbing about
+**`{r} round(reg_r2, 1)`%** of heterogeneity. If Nordic cohorts
+(Finland, Sweden) differ systematically from Anglo-Saxon cohorts
+(UK, USA, Australia), that could reflect differences in diabetes
+case-ascertainment (registry-based vs primary-care-based), background
+mortality, or healthcare-system effects on treated vs untreated
+hyperglycaemia. For underwriting, a region moderator argues against
+borrowing published HRs from one geography into pricing for another
+without explicit calibration.
 
 ### Bubble plot: pooled effect by mean age
 
@@ -222,6 +359,14 @@ ggplot() +
        y = "log HR for all-cause mortality") +
   theme_minimal()
 ```
+
+**Reading this plot.** Bubble area is proportional to study precision
+(1 / SE). The fitted line shows the meta-regression trend; the grey
+band is its 95% CI. A downward-sloping line visualises the
+age-attenuation effect described above. Bubbles far from the band
+represent studies whose effect size is inconsistent with the fitted
+age trend, and would be the first places to look if investigating
+residual heterogeneity.
 
 ## Underwriter-facing summary
 
