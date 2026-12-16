@@ -16,6 +16,18 @@ format:
       - text: "Source on GitHub"
         href: https://github.com/Gaelleroy/meta-analysis-diabetes-mortality
         icon: github
+  pdf:
+    documentclass: article
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    geometry:
+      - margin=1in
+    fontsize: 11pt
+    include-in-header:
+      text: |
+        \usepackage{booktabs}
+        \usepackage{longtable}
 execute:
   warning: false
   message: false
@@ -39,7 +51,17 @@ See `data/references.md` for citations. The project's value is
 methodological; a production review would re-extract values from the
 full-text papers.
 
-```{r setup}
+```{r setup, include = FALSE}
+project_root <- normalizePath(if (file.exists("../renv/activate.R")) ".." else ".")
+Sys.setenv(RENV_PROJECT = project_root,
+           R_LIBS_USER = file.path(project_root,
+             "renv/library/windows/R-4.6/x86_64-w64-mingw32"),
+           RENV_CONFIG_STARTUP_QUIET = "TRUE")
+options(renv.verbose = FALSE, renv.config.startup.quiet = TRUE)
+invisible(capture.output(suppressMessages(suppressWarnings(
+  source(file.path(project_root, "renv/activate.R"))
+))))
+
 source("../R/01_load_studies.R")
 source("../R/02_pool_mortality.R")
 source("../R/03_heterogeneity.R")
